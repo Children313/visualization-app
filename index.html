@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>光栅衍射</title>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" id="MathJax-script" async></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', 'Poppins', 'Inter', sans-serif; }
+        .glass-card { background: rgba(20,25,40,0.75); backdrop-filter: blur(16px); border-radius: 28px; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 12px 32px rgba(0,0,0,0.4); color: #f0f3ff; }
+        
+        /* 理论卡片 (左上) */
+        .theory-card { position: absolute; top: 20px; left: 20px; width: 340px; padding: 18px 20px; z-index: 20; pointer-events: none; }
+        .theory-card h3 { margin: 0 0 8px; font-size: 1.3rem; background: linear-gradient(135deg, #FFD966, #FFA559); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .latex-formula { font-size: 1rem; background: rgba(0,0,0,0.55); padding: 8px 12px; border-radius: 20px; margin: 8px 0; text-align: center; border-left: 3px solid #FFAA66; }
+        .theory-text { font-size: 0.8rem; line-height: 1.4; margin-top: 8px; }
+        .highlight { color: #FFD966; font-weight: 600; }
+        
+        /* 衍射图样卡(左下角) */
+        .pattern-card { 
+            position: absolute; 
+            bottom: 70px; 
+            left: 20px; 
+            width: 320px; 
+            background: rgba(10,15,30,0.85); 
+            backdrop-filter: blur(16px); 
+            border-radius: 28px; 
+            padding: 12px 16px 16px; 
+            z-index: 20; 
+            pointer-events: none; 
+            border: 1px solid rgba(255,200,100,0.5);
+        }
+        .pattern-card h4 { margin: 0 0 8px; text-align: center; color: #FFD9A5; }
+        #diffractionPreview { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 20px; display: block; }
+        
+        /* 控制面板 (右下角) */
+        .controls-card { position: absolute; bottom: 20px; right: 20px; width: 310px; padding: 16px 18px; z-index: 20; pointer-events: auto; backdrop-filter: blur(20px); background: rgba(22,28,44,0.9); border: 1px solid rgba(255,180,100,0.4); border-radius: 28px; }
+        .controls-card h3 { margin: 0 0 12px; text-align: center; color: #FFCF8A; }
+        .control-group { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .control-group label { flex: 0 0 105px; font-size: 12px; color: #E0E6FF; }
+        input[type="range"] { flex: 1; background: rgba(30,40,60,0.8); height: 4px; border-radius: 4px; }
+        input[type="range"]::-webkit-slider-thumb { width: 14px; height: 14px; background: #FFAA66; border-radius: 50%; cursor: pointer; }
+        .num-input { width: 65px; background: rgba(0,0,0,0.6); border: 1px solid #FFAA66; color: #FFE3B3; border-radius: 20px; padding: 4px 8px; text-align: center; }
+        select { background: rgba(0,0,0,0.6); border: 1px solid #aaa; color: white; border-radius: 24px; padding: 5px 12px; flex: 1; }
+        hr { margin: 12px 0; border-color: rgba(255,200,100,0.3); }
+        
+        .status-badge { 
+            background: #1E3A3A; 
+            padding: 6px 10px; 
+            border-radius: 40px; 
+            font-size: 11px; 
+            text-align: center; 
+            margin-top: 10px; 
+            border-left: 3px solid #FFAA66; 
+            color: white;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            box-sizing: border-box;
+        }
+        .note { font-size: 9px; text-align: center; margin-top: 10px; opacity: 0.7; }
+        
+        /* 相对光强分布曲线卡片 - 右上角，类似图片样式 */
+        .graph-container { 
+            position: absolute; 
+            top: 20px; 
+            right: 20px; 
+            width: 420px; 
+            background: rgba(18,22,35,0.88); 
+            backdrop-filter: blur(12px); 
+            border-radius: 24px; 
+            padding: 12px 16px; 
+            border: 1px solid rgba(255,215,150,0.4); 
+            z-index: 15; 
+            pointer-events: auto; 
+        }
+        .graph-container h4 {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+            text-align: center;
+            color: #FFE2B5;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+        .graph-container h4 .latex-math {
+            font-size: 14px;
+        }
+        canvas#intensityCanvas { 
+            width: 100%; 
+            height: auto;
+            background: #030614; 
+            border-radius: 12px; 
+            display: block;
+        }
+        .graph-label {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-size: 10px;
+            color: #B0C4FF;
+            padding: 0 4px;
+        }
+        .graph-label span {
+            white-space: nowrap;
+        }
+        
+        /* 学术标注 (底部中央) */
+        .academic-note {
+            position: absolute;
+            bottom: 12px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 16px;
+            color: #b8c7ff;
+            background: rgba(8, 12, 22, 0.7);
+            backdrop-filter: blur(4px);
+            padding: 5px 12px;
+            width: fit-content;
+            margin: 0 auto;
+            border-radius: 30px;
+            font-family: 'Segoe UI', monospace;
+            letter-spacing: 0.3px;
+            z-index: 25;
+            pointer-events: none;
+            border: 0.5px solid rgba(255,200,130,0.4);
+            white-space: nowrap;
+            box-shadow: 0 0 6px rgba(0,0,0,0.2);
+        }
+        
+        @media (max-width: 1100px) { 
+            .graph-container { width: 360px; top: 20px; right: 20px; } 
+            .controls-card { width: 280px; }
+            .pattern-card { width: 280px; bottom: 65px; }
+            .academic-note { font-size: 8px; white-space: nowrap; bottom: 8px; padding: 3px 10px; }
+        }
+        @media (max-width: 860px) {
+            .academic-note { font-size: 7px; white-space: nowrap; bottom: 6px; }
+            .graph-container { width: 300px; top: 20px; right: 20px; }
+            .pattern-card { bottom: 55px; width: 260px; }
+            .status-badge { min-height: 40px; font-size: 10px; }
+            .graph-label { font-size: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- 理论卡片 -->
+    <div class="glass-card theory-card">
+        <h3>⚛️ 光栅衍射原理</h3>
+        <div class="latex-formula">\[ d(\sin\theta_m - \sin i) = m\lambda \quad (m = 0, \pm1, \dots) \]</div>
+        <div class="theory-text">
+            <span class="highlight">光栅常数</span> \( d = a + b \) (缝宽＋刻痕宽度)<br>
+            <span class="highlight">缺级条件</span> \( m = k \cdot \frac{d}{a} \quad (k = \pm1, \pm2, \dots) \)
+        </div>
+    </div>
+
+    <!-- 屏幕衍射图样 (左下角) -->
+    <div class="pattern-card">
+        <h4>🌈 屏幕衍射图样（亮纹位置）</h4>
+        <canvas id="diffractionPreview" width="640" height="360" style="width:100%; background:#000; border-radius:20px;"></canvas>
+        <div class="note">亮纹处有光线射出，暗纹无光线</div>
+    </div>
+
+    <!-- 控制面板 (右下角) -->
+    <div class="controls-card">
+        <h3>🔧 参数调节</h3>
+        <div class="control-group"><label>光栅常数 d (μm):</label><input type="range" id="dSlider" min="0.8" max="4.0" step="0.01" value="2.5"><input type="number" id="dNum" class="num-input" step="0.01" value="2.50"></div>
+        <div class="control-group"><label>狭缝宽度 a (μm):</label><input type="range" id="aSlider" min="0.2" max="2.0" step="0.01" value="1.0"><input type="number" id="aNum" class="num-input" step="0.01" value="1.00"></div>
+        <div class="control-group"><label>光栅缝数 N :</label><input type="range" id="nSlider" min="1" max="2000" step="1" value="5"><input type="number" id="nNum" class="num-input" step="1" value="5"></div>
+        <div class="control-group"><label>入射角 (deg):</label><input type="range" id="incAngle" min="-60" max="60" step="1" value="0"><input type="number" id="incNum" class="num-input" step="1" value="0"></div>
+        <div class="control-group"><label>光源类型 :</label><select id="lightType"><option value="mono">单色光 (可调波长)</option><option value="composite">复合光 · 白光模拟</option></select></div>
+        <div class="control-group" id="monoColorGroup"><label>波长 λ (nm):</label><input type="range" id="wavelength" min="400" max="700" step="5" value="525"><input type="number" id="wlNum" class="num-input" step="5" value="525"></div>
+        <div class="control-group" id="compositeHint" style="display:none;"><label style="color:#FFBB77;">🌈 红+绿+蓝混合</label></div>
+        <hr>
+        <div class="status-badge" id="missingOrderInfo">缺级检测中</div>
+        <div class="note">💡 暗纹（缺级/弱级）不绘制光线 | 曲线虚线为缺级位置</div>
+    </div>
+
+    <!-- 相对光强分布曲线板块 (右上角) - 样式如图 -->
+    <div class="graph-container">
+        <h4>📈 相对光强分布 \( I(\theta) \)</h4>
+        <canvas id="intensityCanvas" width="600" height="170" style="width:100%; height:auto; background:#030614; border-radius:12px;"></canvas>
+        <div class="graph-label">
+            <span>缺级标记↓</span>
+            <span>0° 主极大</span>
+            <span>衍射角 θ →</span>
+            <span>90°</span>
+        </div>
+    </div>
+
+    <div class="academic-note">
+        ⚡ 该界面的光线只是示意并非真实光路，同时为了更直观省略了实验需要用到的凸透镜
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/" } }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- 场景初始化 ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030614);
+        scene.fog = new THREE.FogExp2(0x030614, 0.008);
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(5.2, 3.8, 5.8);
+        camera.lookAt(0, 0, 0.7);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(0, 0, 0.7);
+
+        // 光源
+        const ambient = new THREE.AmbientLight(0x1a1a2e);
+        scene.add(ambient);
+        const mainLight = new THREE.DirectionalLight(0xfff2e0, 1.2);
+        mainLight.position.set(3, 5, 2.5);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0x5577aa, 0.5);
+        fillLight.position.set(-1.2, 1.2, 2.2);
+        scene.add(fillLight);
+        const backLight = new THREE.PointLight(0xffaa77, 0.4);
+        backLight.position.set(0, 1, -2);
+        scene.add(backLight);
+        const gridHelper = new THREE.GridHelper(12, 20, 0x88aadd, 0x335588);
+        gridHelper.position.y = -1.5;
+        gridHelper.position.z = -0.5;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.25;
+        scene.add(gridHelper);
+
+        // 光栅模型
+        const gratingWidth = 3.2, gratingHeight = 2.4;
+        const basePlate = new THREE.Mesh(new THREE.BoxGeometry(gratingWidth, gratingHeight, 0.08), new THREE.MeshStandardMaterial({ color: 0x2a2a3a, roughness: 0.4, metalness: 0.6 }));
+        basePlate.position.set(0, 0, -0.02);
+        basePlate.castShadow = true;
+        scene.add(basePlate);
+        const frontPlaneMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.3, metalness: 0.8 });
+        const frontPlane = new THREE.Mesh(new THREE.PlaneGeometry(gratingWidth, gratingHeight), frontPlaneMat);
+        frontPlane.position.set(0, 0, 0.045);
+        frontPlane.castShadow = false;
+        scene.add(frontPlane);
+        const frameEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(gratingWidth, gratingHeight, 0.1));
+        const frameWire = new THREE.LineSegments(frameEdges, new THREE.LineBasicMaterial({ color: 0xffaa77 }));
+        frameWire.position.set(0, 0, 0);
+        scene.add(frameWire);
+        
+        function updateGratingTexture(N) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#1a1a2a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const visible = Math.min(N, 400);
+            const lineW = canvas.width / visible;
+            ctx.fillStyle = '#eebb88';
+            for (let i = 0; i < visible; i++) {
+                ctx.fillRect(i * lineW, 0, Math.max(1, lineW * 0.7), canvas.height);
+            }
+            ctx.strokeStyle = '#ffcc99';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < visible; i++) {
+                ctx.strokeRect(i * lineW + 2, 2, Math.max(1, lineW * 0.7) - 4, canvas.height - 4);
+            }
+            const texture = new THREE.CanvasTexture(canvas);
+            frontPlaneMat.map = texture;
+            frontPlaneMat.needsUpdate = true;
+        }
+        
+        // 法线指示
+        const normalLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0.2), new THREE.Vector3(0,0,1.5)]), new THREE.LineBasicMaterial({ color: 0x77ccff }));
+        scene.add(normalLine);
+        
+        // 光束系统
+        const screenZ = 2.95;
+        const gratingZ = 0.045;
+        let incidentBeams = [], incidentParticleStreams = [];
+        let diffrBeams = [];
+        
+        function wavelengthToRGB(wl) {
+            let r, g, b;
+            if (wl >= 400 && wl < 440) {
+                const t = (wl - 400) / 40;
+                r = 0.5 * (1 - t);
+                g = 0;
+                b = 1;
+            } else if (wl >= 440 && wl < 490) {
+                const t = (wl - 440) / 50;
+                r = 0;
+                g = t;
+                b = 1;
+            } else if (wl >= 490 && wl < 510) {
+                const t = (wl - 490) / 20;
+                r = 0;
+                g = 1;
+                b = 1 - t;
+            } else if (wl >= 510 && wl < 580) {
+                const t = (wl - 510) / 70;
+                r = t;
+                g = 1;
+                b = 0;
+            } else if (wl >= 580 && wl < 645) {
+                const t = (wl - 580) / 65;
+                r = 1;
+                g = 1 - t;
+                b = 0;
+            } else {
+                r = 1;
+                g = 0.3;
+                b = 0;
+            }
+            return new THREE.Color(r, g, b);
+        }
+        
+        function createCone(start, end, color, startR=0.018, endR=0.07, opacity=0.8, emiss=0.65) {
+            const group = new THREE.Group();
+            const dir = new THREE.Vector3().subVectors(end, start).normalize();
+            const len = start.distanceTo(end);
+            const center = start.clone().add(end).multiplyScalar(0.5);
+            const geo = new THREE.CylinderGeometry(endR, startR, len, 20);
+            const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: emiss, transparent: true, opacity });
+            const cone = new THREE.Mesh(geo, mat);
+            cone.position.copy(center);
+            cone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir);
+            group.add(cone);
+            const glowGeo = new THREE.CylinderGeometry(endR*1.4, startR*1.4, len, 12);
+            const glowMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: emiss*0.4, transparent: true, opacity: opacity*0.3 });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            glow.position.copy(center);
+            glow.quaternion.copy(cone.quaternion);
+            group.add(glow);
+            return group;
+        }
+        
+        function createParticleStream(start, end, color, count=18) {
+            const group = new THREE.Group();
+            const dir = new THREE.Vector3().subVectors(end, start).normalize();
+            const len = start.distanceTo(end);
+            const parts = [];
+            for (let i=0; i<count; i++) {
+                const p = new THREE.Mesh(new THREE.SphereGeometry(0.022,6,6), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.7 }));
+                const t = i/count;
+                p.userData = { offset: t, speed: 0.005+Math.random()*0.008 };
+                p.position.copy(start.clone().add(dir.clone().multiplyScalar(t*len)));
+                group.add(p);
+                parts.push(p);
+            }
+            group.userData = { particles: parts, start, end, dir, len };
+            return group;
+        }
+        
+        function updateIncident(angleDeg, color) {
+            incidentBeams.forEach(b => scene.remove(b));
+            incidentParticleStreams.forEach(s => scene.remove(s));
+            if (window._incGlows) window._incGlows.forEach(g => scene.remove(g));
+            incidentBeams = [];
+            incidentParticleStreams = [];
+            window._incGlows = [];
+
+            const rad = angleDeg * Math.PI/180;
+            const numRays = 7;
+            const xStart = -1.05, xEnd = 1.05;
+
+            for (let i = 0; i < numRays; i++) {
+                const x = xStart + i * (xEnd - xStart) / (numRays - 1);
+                const start = new THREE.Vector3(x - Math.sin(rad)*2.8, 0, -Math.cos(rad)*2.8);
+                const end = new THREE.Vector3(x, 0, gratingZ);
+
+                const beam = createCone(start, end, color, 0.004, 0.008, 0.85, 0.7);
+                scene.add(beam);
+                incidentBeams.push(beam);
+
+                const particles = createParticleStream(start, end, color, 14);
+                scene.add(particles);
+                incidentParticleStreams.push(particles);
+
+                const glow = new THREE.Mesh(new THREE.SphereGeometry(0.025,6,6), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.7 }));
+                glow.position.copy(end);
+                window._incGlows.push(glow);
+                scene.add(glow);
+            }
+        }
+        
+        function computeOrders(d_nm, incDeg, lambda, maxM=6) {
+            const incRad = incDeg * Math.PI/180;
+            const sinInc = Math.sin(incRad);
+            const orders = [];
+            const maxPossible = Math.floor(d_nm / lambda * (1 + Math.abs(sinInc)) + 0.5);
+            const limit = Math.min(maxM, maxPossible);
+            for (let m = -limit; m <= limit; m++) {
+                const sinTheta = m * lambda / d_nm + sinInc;
+                if (Math.abs(sinTheta) <= 1) {
+                    const thetaRad = Math.asin(sinTheta);
+                    orders.push({ m, thetaRad, thetaDeg: thetaRad * 180 / Math.PI });
+                }
+            }
+            return orders;
+        }
+        
+        function getScreenPoint(thetaRad, startX = 0) {
+            const start = new THREE.Vector3(startX, 0, gratingZ);
+            const dir = new THREE.Vector3(Math.sin(thetaRad), 0, Math.cos(thetaRad)).normalize();
+            const t = (screenZ - start.z) / dir.z;
+            if (t < 0) return null;
+            const pt = start.clone().add(dir.clone().multiplyScalar(t));
+            if (Math.abs(pt.x) > 2.4) return null;
+            return pt;
+        }
+
+        function updateDiffractionBeams(wl_nm, d_um, incDeg, lightType) {
+            diffrBeams.forEach(item => scene.remove(item));
+            diffrBeams = [];
+            const d_nm = d_um * 1000;
+            const a_um = parseFloat(document.getElementById('aSlider').value);
+            const a_nm = a_um * 1000;
+            const incRad = incDeg * Math.PI/180;
+            const sinInc = Math.sin(incRad);
+
+            // 入射光束的 x 位置（与 updateIncident 一致）
+            const numRays = 7;
+            const xStart = -1.05, xEnd = 1.05;
+            const xPositions = [];
+            for (let i = 0; i < numRays; i++) {
+                xPositions.push(xStart + i * (xEnd - xStart) / (numRays - 1));
+            }
+
+            let baseColor = (lightType === 'mono') ? wavelengthToRGB(wl_nm) : new THREE.Color(0xffe6aa);
+            const orders = computeOrders(d_nm, incDeg, wl_nm, 6);
+
+            orders.forEach(order => {
+                const m = order.m, thetaRad = order.thetaRad;
+                const beta = Math.PI * a_nm * (Math.sin(thetaRad) - sinInc) / wl_nm;
+                const sincBeta = Math.abs(beta) < 1e-8 ? 1 : Math.sin(beta)/beta;
+                const single = sincBeta * sincBeta;
+                if (single < 0.05) return;
+
+                // 同一级次所有平行光汇聚到同一个屏幕点
+                const screenPoint = getScreenPoint(thetaRad, 0);
+                if (!screenPoint) return;
+
+                let beamColor = baseColor;
+                if (lightType === 'composite') beamColor = new THREE.Color(0xffdd99);
+                xPositions.forEach(startX => {
+                    const beam = createCone(new THREE.Vector3(startX, 0, gratingZ), screenPoint, beamColor, 0.003, 0.006, m===0?0.75:0.55, lightType==='mono'?0.55:0.4);
+                    scene.add(beam);
+                    diffrBeams.push(beam);
+                });
+
+                // 每个级次一个屏幕光点
+                const tipGlow = new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8), new THREE.MeshStandardMaterial({ color: beamColor, emissive: beamColor, emissiveIntensity: 0.7 }));
+                tipGlow.position.copy(screenPoint);
+                scene.add(tipGlow);
+                diffrBeams.push(tipGlow);
+            });
+        }
+        
+        function animateParticles(stream) {
+            if (!stream || !stream.userData.particles) return;
+            const { particles, start, end, dir, len } = stream.userData;
+            particles.forEach(p => {
+                p.userData.offset += p.userData.speed;
+                if (p.userData.offset > 1) p.userData.offset = 0;
+                p.position.copy(start.clone().add(dir.clone().multiplyScalar(p.userData.offset * len)));
+            });
+        }
+        
+        const screenMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, emissive: 0x111133 });
+        const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.9), screenMat);
+        screenPlane.position.set(0, 0, screenZ);
+        screenPlane.receiveShadow = true;
+        scene.add(screenPlane);
+        const screenFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.8, 2.9)), new THREE.LineBasicMaterial({ color: 0x77aaff }));
+        screenFrame.position.copy(screenPlane.position);
+        scene.add(screenFrame);
+
+        function generateDiffractionCanvas(d_um, a_um, N, incDeg, lightType, wl, width=640, height=360) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width; canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#000'; ctx.fillRect(0,0,width,height);
+            const d_nm = d_um*1000, a_nm = a_um*1000, incRad = incDeg*Math.PI/180, sinInc = Math.sin(incRad);
+            const screenWidth = 4.8, dist = screenZ - gratingZ;
+            const compLambda = [450,550,650], weights = [0.9,1.0,0.85];
+            for (let x=0; x<width; x++) {
+                const screenX = ((x / (width - 1)) - 0.5) * screenWidth;
+                const theta = Math.atan2(screenX, dist);
+                const sinTheta = Math.sin(theta);
+                let r=0,g=0,b=0;
+                const calcInt = (lam) => {
+                    const alpha = Math.PI * d_nm * (sinTheta - sinInc) / lam;
+                    const beta = Math.PI * a_nm * (sinTheta - sinInc) / lam;
+                    const sinc = Math.abs(beta)<1e-9 ? 1 : Math.sin(beta)/beta;
+                    const single = sinc*sinc;
+                    let multi = (Math.abs(Math.sin(alpha))<1e-9) ? N*N : (Math.sin(N*alpha)/Math.sin(alpha))**2;
+                    return single * multi;
+                };
+                if (lightType === 'mono') {
+                    let I = calcInt(wl);
+                    I = Math.min(1.0, I * 1.2);
+                    const col = wavelengthToRGB(wl);
+                    r = I*col.r; g = I*col.g; b = I*col.b;
+                } else {
+                    let rS=0,gS=0,bS=0;
+                    for(let idx=0; idx<3; idx++) {
+                        let val = calcInt(compLambda[idx]) * weights[idx];
+                        if(idx===0) { rS+=val*1.0; gS+=val*0.2; bS+=val*0.8; }
+                        else if(idx===1) { rS+=val*0.3; gS+=val*1.0; bS+=val*0.2; }
+                        else { rS+=val*0.9; gS+=val*0.4; bS+=val*0.2; }
+                    }
+                    const maxC = Math.max(rS,gS,bS,0.01);
+                    r = Math.min(1, rS/maxC*0.95);
+                    g = Math.min(1, gS/maxC*0.95);
+                    b = Math.min(1, bS/maxC*0.95);
+                }
+                ctx.fillStyle = `rgb(${Math.floor(r*255)},${Math.floor(g*255)},${Math.floor(b*255)})`;
+                ctx.fillRect(x, 0, 1, height);
+            }
+            ctx.beginPath(); ctx.strokeStyle='#ffffaa88'; ctx.setLineDash([8,8]); ctx.moveTo(width/2,0); ctx.lineTo(width/2,height); ctx.stroke();
+            return canvas;
+        }
+        
+        function updateScreenTexture() {
+            const d = parseFloat(dSlider.value), a = parseFloat(aSlider.value), N = parseInt(nSlider.value);
+            const inc = parseFloat(incAngle.value), lt = lightTypeSelect.value, wl = parseInt(wavelength.value);
+            const texCanvas = generateDiffractionCanvas(d, a, N, inc, lt, wl, 1024, 512);
+            const tex = new THREE.CanvasTexture(texCanvas);
+            screenMat.map = tex;
+            screenMat.needsUpdate = true;
+            const preview = document.getElementById('diffractionPreview');
+            const small = generateDiffractionCanvas(d, a, N, inc, lt, wl, preview.width, preview.height);
+            preview.getContext('2d').drawImage(small, 0, 0);
+        }
+        
+        const curveCanvas = document.getElementById('intensityCanvas');
+        const ctxCurve = curveCanvas.getContext('2d');
+        
+        // 绘图函数：只绘制光强度曲线 + 缺级虚线（无额外文字标注，因为标题和标签已在HTML中）
+        function drawIntensityCurve() {
+            const d_um = parseFloat(dSlider.value), a_um = parseFloat(aSlider.value), N = parseInt(nSlider.value);
+            const incDeg = parseFloat(incAngle.value), lt = lightTypeSelect.value;
+            let lambda = parseInt(wavelength.value);
+            if (lt === 'composite') lambda = 550;
+            const d_nm = d_um*1000, a_nm = a_um*1000, incRad = incDeg*Math.PI/180, sinInc = Math.sin(incRad);
+            const w = 600, h = 170;
+            const screenW = 4.8, dist = screenZ - gratingZ;
+            const intens = [];
+            for (let px = 0; px < w; px++) {
+                const screenX = ((px / (w - 1)) - 0.5) * screenW;
+                const thetaRad = Math.atan2(screenX, dist);
+                const sinTh = Math.sin(thetaRad);
+                const calc = (lam) => {
+                    const alpha = Math.PI * d_nm * (sinTh - sinInc) / lam;
+                    const beta = Math.PI * a_nm * (sinTh - sinInc) / lam;
+                    const sinc = Math.abs(beta)<1e-9 ? 1 : Math.sin(beta)/beta;
+                    const single = sinc*sinc;
+                    let multi = (Math.abs(Math.sin(alpha))<1e-9) ? N*N : (Math.sin(N*alpha)/Math.sin(alpha))**2;
+                    return single * multi;
+                };
+                let I = (lt === 'mono') ? calc(lambda) : (calc(450)+calc(550)+calc(650))/1.5;
+                intens.push(I);
+            }
+            const maxI = Math.max(...intens, 0.01);
+            const norm = intens.map(v=>v/maxI);
+            curveCanvas.width = w;
+            curveCanvas.height = h;
+            ctxCurve.clearRect(0,0,w,h);
+            ctxCurve.fillStyle = '#030614';
+            ctxCurve.fillRect(0,0,w,h);
+
+            // 绘制光强度曲线（x 轴为屏幕位置）
+            ctxCurve.beginPath();
+            let first=true;
+            for(let px=0; px<w; px++) {
+                let y=h - norm[px]*(h-20)-10;
+                if(first) { ctxCurve.moveTo(px,y); first=false; }
+                else ctxCurve.lineTo(px,y);
+            }
+            ctxCurve.strokeStyle = lt==='composite' ? '#ffaa77' : '#ff6688';
+            ctxCurve.lineWidth = 2.6;
+            ctxCurve.stroke();
+
+            // 缺级虚线（用屏幕 x 坐标定位）
+            const ratio = d_um / a_um;
+            const maxPossibleM = Math.floor(d_nm / lambda * (1 + Math.abs(sinInc)) + 0.5);
+            const theoreticalMissingSet = new Set();
+            for (let k = 1; k <= 30; k++) {
+                const m_candidate = k * ratio;
+                const m_int = Math.round(m_candidate);
+                if (Math.abs(m_candidate - m_int) < 1e-6 && m_int !== 0) {
+                    theoreticalMissingSet.add(m_int);
+                    theoreticalMissingSet.add(-m_int);
+                }
+            }
+            let theoreticalMissing = Array.from(theoreticalMissingSet);
+            theoreticalMissing.sort((a,b) => Math.abs(a) - Math.abs(b) || a - b);
+
+            ctxCurve.setLineDash([6,8]);
+            ctxCurve.strokeStyle='#ff8888';
+            ctxCurve.lineWidth=1.5;
+            theoreticalMissing.forEach(m => {
+                if (m === 0) return;
+                const sinTheta = m * lambda / d_nm + sinInc;
+                if (Math.abs(sinTheta) <= 1) {
+                    const thetaRad = Math.asin(sinTheta);
+                    const screenX = dist * Math.tan(thetaRad);
+                    if (Math.abs(screenX) <= screenW/2) {
+                        let px = ((screenX / screenW) + 0.5) * (w - 1);
+                        ctxCurve.beginPath();
+                        ctxCurve.moveTo(px,0);
+                        ctxCurve.lineTo(px,h);
+                        ctxCurve.stroke();
+                    }
+                }
+            });
+            ctxCurve.setLineDash([]);
+            
+            // 缺级文字信息仍在底部状态栏显示
+            let missingMsg = "";
+            if (theoreticalMissing.length > 0) {
+                const posMissing = theoreticalMissing.filter(m => m > 0).sort((a,b)=>a-b);
+                let displayTheo = "";
+                if (posMissing.length <= 2) {
+                    displayTheo = posMissing.map(m => `±${m}`).join(', ');
+                } else {
+                    displayTheo = `±${posMissing[0]}, ±${posMissing[1]}, …`;
+                }
+                const visibleM = theoreticalMissing.filter(m => Math.abs(m) <= maxPossibleM);
+                if (visibleM.length === 0) {
+                    missingMsg = `ℹ️ 理论缺级级次 ${displayTheo}，但全部超出可观测范围 (|m| ≤ ${maxPossibleM})，故无可见缺级。`;
+                } else {
+                    const visibleStr = visibleM.map(m => m).sort((a,b)=>Math.abs(a)-Math.abs(b)).join(', ');
+                    missingMsg = `⚠️ 缺级级次 m = ${visibleStr}  (条件 m = k·d/a) ；完整理论缺级: ${displayTheo}`;
+                }
+            } else {
+                missingMsg = `✅ 无缺级 (d/a = ${ratio.toFixed(3)})，可观测最大级次 |m| ≤ ${maxPossibleM}`;
+            }
+            const statusDiv = document.getElementById('missingOrderInfo');
+            statusDiv.innerHTML = missingMsg;
+        }
+        
+        function refreshAll() {
+            const d = parseFloat(dSlider.value), a = parseFloat(aSlider.value), N = parseInt(nSlider.value);
+            const inc = parseFloat(incAngle.value), lt = lightTypeSelect.value, wl = parseInt(wavelength.value);
+            dNum.value = d.toFixed(2); aNum.value = a.toFixed(2); nNum.value = N; incNum.value = inc; wlNum.value = wl;
+            updateGratingTexture(N);
+            const isMono = lt === 'mono';
+            monoColorGroup.style.display = isMono ? 'flex' : 'none';
+            compositeHint.style.display = isMono ? 'none' : 'flex';
+            const incColor = isMono ? wavelengthToRGB(wl) : new THREE.Color(0xffaa88);
+            updateIncident(inc, incColor);
+            updateScreenTexture();
+            updateDiffractionBeams(wl, d, inc, lt);
+            drawIntensityCurve();
+        }
+        
+        const dSlider = document.getElementById('dSlider'), dNum = document.getElementById('dNum');
+        const aSlider = document.getElementById('aSlider'), aNum = document.getElementById('aNum');
+        const nSlider = document.getElementById('nSlider'), nNum = document.getElementById('nNum');
+        const incSlider = document.getElementById('incAngle'), incNum = document.getElementById('incNum');
+        const lightTypeSelect = document.getElementById('lightType');
+        const wavelength = document.getElementById('wavelength'), wlNum = document.getElementById('wlNum');
+        const monoColorGroup = document.getElementById('monoColorGroup'), compositeHint = document.getElementById('compositeHint');
+        
+        const refresh = () => refreshAll();
+        dSlider.addEventListener('input', (e)=>{ dNum.value=e.target.value; refresh(); });
+        dNum.addEventListener('input', (e)=>{ let v=parseFloat(e.target.value); if(!isNaN(v)&&v>=0.8&&v<=4.0) dSlider.value=v; refresh(); });
+        aSlider.addEventListener('input', (e)=>{ aNum.value=e.target.value; refresh(); });
+        aNum.addEventListener('input', (e)=>{ let v=parseFloat(e.target.value); if(!isNaN(v)&&v>=0.2&&v<=2.0) aSlider.value=v; refresh(); });
+        nSlider.addEventListener('input', (e)=>{ nNum.value=e.target.value; refresh(); });
+        nNum.addEventListener('input', (e)=>{ let v=parseInt(e.target.value); if(!isNaN(v)&&v>=1&&v<=2000) nSlider.value=v; refresh(); });
+        incSlider.addEventListener('input', (e)=>{ incNum.value=e.target.value; refresh(); });
+        incNum.addEventListener('input', (e)=>{ let v=parseFloat(e.target.value); if(!isNaN(v)&&v>=-60&&v<=60) incSlider.value=v; refresh(); });
+        wavelength.addEventListener('input', (e)=>{ wlNum.value=e.target.value; refresh(); });
+        wlNum.addEventListener('input', (e)=>{ let v=parseInt(e.target.value); if(!isNaN(v)&&v>=400&&v<=700) wavelength.value=v; refresh(); });
+        lightTypeSelect.addEventListener('change', refresh);
+        
+        refresh();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            incidentParticleStreams.forEach(s => animateParticles(s));
+            if (window._incGlows) window._incGlows.forEach(g => { g.material.emissiveIntensity = 0.7 + Math.sin(Date.now()*0.012)*0.2; });
+            renderer.render(scene, camera);
+        }
+        animate();
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            drawIntensityCurve();   
+            updateScreenTexture();
+        });
+    </script>
+</body>
+</html>
